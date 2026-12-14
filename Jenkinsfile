@@ -46,30 +46,30 @@ pipeline {
             }
         }
 
-        stage('4. Deploy Feature Container (CD)') {
-            steps {
-                withCredentials([usernamePassword(
-                    credentialsId: 'mysql-demo-db-creds',
-                    usernameVariable: 'USER_NAME',
-                    passwordVariable: 'PASSWORD'
-                )]) {
-                    sh """
-                        docker stop ${CONTAINER_NAME} || true
-                        docker rm ${CONTAINER_NAME} || true
-
-                        docker run -d \
-                          --name ${CONTAINER_NAME} \
-                          --restart unless-stopped \
-                          -p ${params.APP_PORT}:${params.APP_PORT} \
-                          -e SERVER_PORT=${params.APP_PORT} \
-                          -e DB_URL=${DB_URL} \
-                          -e USER_NAME="\$USER_NAME" \
-                          -e PASSWORD="\$PASSWORD" \
-                          ${APP_NAME}:${IMAGE_TAG}
-                    """
-                }
-            }
-        }
+//         stage('4. Deploy Feature Container (CD)') {
+//             steps {
+//                 withCredentials([usernamePassword(
+//                     credentialsId: 'mysql-demo-db-creds',
+//                     usernameVariable: 'USER_NAME',
+//                     passwordVariable: 'PASSWORD'
+//                 )]) {
+//                     sh """
+//                         docker stop ${CONTAINER_NAME} || true
+//                         docker rm ${CONTAINER_NAME} || true
+//
+//                         docker run -d \
+//                           --name ${CONTAINER_NAME} \
+//                           --restart unless-stopped \
+//                           -p ${params.APP_PORT}:${params.APP_PORT} \
+//                           -e SERVER_PORT=${params.APP_PORT} \
+//                           -e DB_URL=${DB_URL} \
+//                           -e USER_NAME="\$USER_NAME" \
+//                           -e PASSWORD="\$PASSWORD" \
+//                           ${APP_NAME}:${IMAGE_TAG}
+//                     """
+//                 }
+//             }
+//         }
 
         stage('5. Health Check Verification') {
             steps {
