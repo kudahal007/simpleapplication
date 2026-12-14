@@ -4,8 +4,8 @@ pipeline {
     parameters {
         string(
             name: 'APP_PORT',
-            defaultValue: '8081',
-            description: 'Target host and container port for deployment'
+            defaultValue: '8082', // Isolated port for feature branches (keeps 8081 free for main)
+            description: 'Target host and container port for feature branch deployment'
         )
     }
 
@@ -14,8 +14,11 @@ pipeline {
     }
 
     environment {
-        APP_NAME = 'simple-application'
-        DB_URL   = 'jdbc:mysql://host.docker.internal:3306/demo_db'
+        APP_NAME       = 'simple-application'
+        DB_URL         = 'jdbc:mysql://host.docker.internal:3306/demo_db'
+        SAFE_BRANCH    = "${env.BRANCH_NAME.replaceAll('[^a-zA-Z0-9]', '-').toLowerCase()}"
+        IMAGE_TAG      = "${SAFE_BRANCH}-${BUILD_NUMBER}"
+        CONTAINER_NAME = "${APP_NAME}-${SAFE_BRANCH}-${params.APP_PORT}"
     }
 
     stages {
@@ -32,7 +35,6 @@ pipeline {
                     usernameVariable: 'USER_NAME',
                     passwordVariable: 'PASSWORD'
                 )]) {
-                    // Use random port (0) during CI tests to prevent port conflicts on parallel builds
                     sh 'mvn clean package -DSERVER_PORT=0'
                 }
             }
@@ -40,12 +42,11 @@ pipeline {
 
         stage('3. Build Layered Docker Image') {
             steps {
-                // Notice: No port is baked into the image build!
-                sh "docker build -t ${APP_NAME}:${BUILD_NUMBER} -t ${APP_NAME}:latest ."
+                sh "docker build -t ${APP_NAME}:${IMAGE_TAG} ."
             }
         }
 
-        stage('4. Deploy with Dynamic Port (CD)') {
+        stage('4. Deploy Feature Container (CD)') {
             steps {
                 withCredentials([usernamePassword(
                     credentialsId: 'mysql-demo-db-creds',
@@ -53,18 +54,18 @@ pipeline {
                     passwordVariable: 'PASSWORD'
                 )]) {
                     sh """
-                        docker stop ${APP_NAME}-${params.APP_PORT} || true
-                        docker rm ${APP_NAME}-${params.APP_PORT} || true
+                        docker stop ${CONTAINER_NAME} || true
+                        docker rm ${CONTAINER_NAME} || true
 
                         docker run -d \
-                          --name ${APP_NAME}-${params.APP_PORT} \
+                          --name ${CONTAINER_NAME} \
                           --restart unless-stopped \
                           -p ${params.APP_PORT}:${params.APP_PORT} \
                           -e SERVER_PORT=${params.APP_PORT} \
                           -e DB_URL=${DB_URL} \
                           -e USER_NAME="\$USER_NAME" \
                           -e PASSWORD="\$PASSWORD" \
-                          ${APP_NAME}:${BUILD_NUMBER}
+                          ${APP_NAME}:${IMAGE_TAG}
                     """
                 }
             }
@@ -73,9 +74,11 @@ pipeline {
         stage('5. Health Check Verification') {
             steps {
                 sh """
-                    echo "Waiting for app to start on port ${params.APP_PORT}..."
-                    sleep 10
-                    curl -f http://docker.internal:${params.APP_PORT}/actuator/health || exit 1
+                    echo "Waiting for feature app to start on port ${params.APP_PORT}..."
+                    # Polls /v3/api-docs (provided by springdoc-openapi in pom.xml) for up to 30s
+                    curl --fail --silent --retry 6 --retry-delay 5 --retry-all-errors \
+                      http://docker.internal:${params.APP_PORT}/v3/api-docs > /dev/null || exit 1
+                    echo "Application is up and responding!"
                 """
             }
         }
@@ -87,4 +90,3 @@ pipeline {
         }
     }
 }
-
