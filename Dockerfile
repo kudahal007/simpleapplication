@@ -1,27 +1,29 @@
-#Stage1: Extract layers from the springboot jar
-FROM eclipse-temurin:21-jre-alpine-3.20 as builder
-WORKDIR /builder
-ARG JAR_FILE=target/*.jar
-COPY ${JAR_FILE} application.jar
-RUN java -Djarmode=layertools -jar application.jar extract
+# syntax=docker/dockerfile:1
 
-#Stage 2: Build the final layered runtime image
+FROM maven:3.9.9-eclipse-temurin-21 AS build
+WORKDIR /src
 
-FROM eclipse-temurin:21-jre-alpine-3.20
+COPY pom.xml .
+COPY .mvn .mvn
+COPY mvnw .
+RUN chmod +x mvnw && ./mvnw -B -q dependency:go-offline
+
+COPY src ./src
+RUN ./mvnw -B -q package -DskipTests \
+    && java -Djarmode=tools -jar target/*.jar extract --layers --destination /extracted
+
+FROM eclipse-temurin:21-jre-alpine
+
+RUN addgroup -S spring && adduser -S spring -G spring
+USER spring
 WORKDIR /app
 
-#Create a non-root user for security best practices
-RUN addgroup -S spring && adduser -S spring -G spring
-USER spring:spring
+COPY --from=build --chown=spring:spring /extracted/dependencies/ ./
+COPY --from=build --chown=spring:spring /extracted/spring-boot-loader/ ./
+COPY --from=build --chown=spring:spring /extracted/snapshot-dependencies/ ./
+COPY --from=build --chown=spring:spring /extracted/application/ ./
 
-#Copy layers in order of change frequency(least->most)
-COPY --from=builder /builder/dependencies/ ./
-COPY --from=builder /builder/spring-boot-loader/ ./
-COPY --from=builder /builder/snapshot-dependencies/ ./
-COPY --from=builder /builder/application/ ./
+EXPOSE 8080
 
-#Default environment variable (can be overridden at runtime)
-ENV SERVER_PORT=8081
-EXPOSE ${SERVER_PORT}
-
-ENTRYPOINT ["java","-jar","application.jar"]
+# Clean, recommended ENTRYPOINT for Spring Boot 4
+ENTRYPOINT ["java", "-XX:+UseContainerSupport", "-XX:MaxRAMPercentage=75.0", "-jar", "application.jar"]
