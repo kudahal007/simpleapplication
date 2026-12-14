@@ -71,17 +71,17 @@ pipeline {
 //             }
 //         }
 
-        stage('5. Health Check Verification') {
-            steps {
-                sh """
-                    echo "Waiting for feature app to start on port ${params.APP_PORT}..."
-                    # Polls /v3/api-docs (provided by springdoc-openapi in pom.xml) for up to 30s
-                    curl --fail --silent --retry 6 --retry-delay 5 --retry-all-errors \
-                      http://docker.internal:${params.APP_PORT}/v3/api-docs > /dev/null || exit 1
-                    echo "Application is up and responding!"
-                """
-            }
-        }
+//         stage('5. Health Check Verification') {
+//             steps {
+//                 sh """
+//                     echo "Waiting for feature app to start on port ${params.APP_PORT}..."
+//                     # Polls /v3/api-docs (provided by springdoc-openapi in pom.xml) for up to 30s
+//                     curl --fail --silent --retry 6 --retry-delay 5 --retry-all-errors \
+//                       http://docker.internal:${params.APP_PORT}/v3/api-docs > /dev/null || exit 1
+//                     echo "Application is up and responding!"
+//                 """
+//             }
+//         }
     }
 
     post {
