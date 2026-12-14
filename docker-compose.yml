@@ -9,7 +9,7 @@ services:
     volumes:
       - jenkins_home:/var/jenkins_home
       # Optional: Mount Docker socket if your pipeline builds Docker images
-      # - /var/run/docker.sock:/var/run/docker.sock
+      - /var/run/docker.sock:/var/run/docker.sock
 
 volumes:
   jenkins_home:
